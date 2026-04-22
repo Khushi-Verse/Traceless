@@ -1,0 +1,5 @@
+{
+  "name": "Traceless",
+  "description": "A comprehensive privacy protection suite featuring Identity Proxy (call/email masking) and Footprint Auditor (username/search diagnostic tool).",
+  "requestFramePermissions": []
+}

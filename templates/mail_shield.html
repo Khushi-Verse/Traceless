@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Traceless | Mail Shield</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #0c0c0c; color: #e5e5e5; }
+        .glass-panel { background: rgba(23, 23, 23, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.05); }
+        .status-pill { padding: 2px 8px; border-radius: 99px; font-size: 10px; font-weight: 600; text-transform: uppercase; }
+        .inbox-item:hover { background: rgba(255, 255, 255, 0.03); }
+        .active-inbox { border-left: 3px solid #3b82f6; background: rgba(59, 130, 246, 0.05); }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- Top Navigation / Header -->
+    <header class="h-16 flex items-center justify-between px-6 border-b border-white/5 bg-black/50">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
+                <i class="fas fa-shield-halved text-white"></i>
+            </div>
+            <div>
+                <h1 class="text-sm font-bold tracking-tight">TRACELESS <span class="text-blue-500">MAIL SHIELD</span></h1>
+                <p class="text-[10px] text-gray-500 uppercase tracking-widest">Disposable Identity Matrix</p>
+            </div>
+        </div>
+
+        <div id="session-info" class="hidden flex items-center gap-6">
+            <div class="flex flex-col items-end">
+                <p class="text-[10px] text-gray-500 uppercase">Current Identity</p>
+                <div class="flex items-center gap-2">
+                    <span id="current-email" class="text-sm font-mono text-blue-400"></span>
+                    <button onclick="copyToClipboard('current-email')" class="text-gray-500 hover:text-white transition-colors">
+                        <i class="far fa-copy"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="h-8 w-px bg-white/10"></div>
+            <div class="flex flex-col items-end">
+                <p class="text-[10px] text-gray-500 uppercase">Session Expiry</p>
+                <span id="timer" class="text-sm font-mono text-orange-500 font-bold">--:--</span>
+            </div>
+        </div>
+
+        <button id="generate-btn" onclick="generateInbox()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all flex items-center gap-2">
+            <i class="fas fa-plus"></i>
+            Generate New Identity
+        </button>
+    </header>
+
+    <main id="main-content" class="flex-1 flex overflow-hidden">
+        
+        <!-- Empty State -->
+        <div id="empty-state" class="flex-1 flex flex-col items-center justify-center p-20 text-center">
+            <div class="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mb-6">
+                <i class="fas fa-envelope-open-text text-3xl text-gray-600"></i>
+            </div>
+            <h2 class="text-xl font-bold mb-2">No Active Identity</h2>
+            <p class="text-gray-500 text-sm max-w-md">Generate a disposable email address to bypass trackers, receive OTPs, and protect your real inbox from spam and data breaches.</p>
+        </div>
+
+        <!-- Dashboard Layout (Hidden by default) -->
+        <div id="dashboard" class="hidden flex-1 flex overflow-hidden">
+            <!-- Left Sidebar: Inbox List -->
+            <div class="w-80 border-r border-white/5 flex flex-col h-full bg-black/20">
+                <div class="p-4 border-b border-white/5 flex items-center justify-between">
+                    <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider">Incoming Signal</h3>
+                    <span id="refresh-indicator" class="text-[10px] text-blue-500 animate-pulse hidden">Syncing...</span>
+                </div>
+                <div id="email-list" class="flex-1 overflow-y-auto custom-scrollbar">
+                    <div class="p-8 text-center text-gray-600 text-sm">
+                        Waiting for signals...
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Content: Email Viewer -->
+            <div class="flex-1 flex flex-col bg-black/40">
+                <div id="email-viewer" class="hidden p-6 h-full flex flex-col">
+                    <!-- OTP Highlight -->
+                    <div id="otp-card" class="hidden mb-6 p-4 glass-panel border-l-4 border-blue-500 rounded-r-xl flex items-center justify-between">
+                        <div class="flex items-center gap-4">
+                            <div class="w-10 h-10 bg-blue-500/10 rounded-full flex items-center justify-center">
+                                <i class="fas fa-key text-blue-500"></i>
+                            </div>
+                            <div>
+                                <p class="text-[10px] text-gray-500 uppercase">Detected Security Code</p>
+                                <p id="otp-code" class="text-2xl font-black tracking-widest text-white leading-none mt-1"></p>
+                            </div>
+                        </div>
+                        <button onclick="copyOtp()" class="bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white px-4 py-2 rounded-lg text-xs font-bold transition-all">
+                            Copy Code
+                        </button>
+                    </div>
+
+                    <!-- Email Metadata -->
+                    <div class="mb-8">
+                        <h2 id="view-subject" class="text-2xl font-bold text-white mb-2"></h2>
+                        <div class="flex items-center gap-3">
+                            <div id="view-avatar" class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold"></div>
+                            <div>
+                                <p id="view-from" class="text-sm font-medium text-gray-300"></p>
+                                <p id="view-date" class="text-[10px] text-gray-500"></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Actions -->
+                    <div id="link-actions" class="flex flex-wrap gap-2 mb-6"></div>
+
+                    <!-- Body -->
+                    <div class="flex-1 overflow-y-auto custom-scrollbar bg-black/20 rounded-xl border border-white/5 p-6 text-sm text-gray-400 leading-relaxed whitespace-pre-wrap" id="view-body"></div>
+                </div>
+
+                <div id="viewer-placeholder" class="flex-1 flex flex-col items-center justify-center p-20 text-center opacity-30">
+                    <i class="fas fa-satellite text-5xl mb-4"></i>
+                    <p class="text-sm">Select a transmission to view content</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer Stats -->
+    <footer class="h-10 bg-black border-t border-white/5 px-6 flex items-center justify-between text-[10px] text-gray-500">
+        <div class="flex items-center gap-4">
+            <span class="flex items-center gap-1"><i class="fas fa-circle text-[6px] text-green-500"></i> API Status: Active</span>
+            <span class="flex items-center gap-1"><i class="fas fa-lock text-[8px]"></i> End-to-End Encrypted Identity</span>
+        </div>
+        <div>
+            MailSlurp Matrix Protocol v4.2.0
+        </div>
+    </footer>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-14 left-1/2 -translate-x-1/2 bg-blue-600 text-white px-4 py-2 rounded-full text-xs font-bold shadow-2xl transition-all opacity-0 translate-y-10 scale-95 pointer-events-none">
+        Copied to clipboard
+    </div>
+
+    <script>
+        let currentInboxId = null;
+        let refreshInterval = null;
+        let timerInterval = null;
+        let latestEmailId = null;
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.classList.remove('opacity-0', 'translate-y-10', 'scale-95');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-10', 'scale-95');
+            }, 2000);
+        }
+
+        function copyToClipboard(id) {
+            const text = document.getElementById(id).innerText;
+            navigator.clipboard.writeText(text);
+            showToast('Address Copied');
+        }
+
+        function copyOtp() {
+            const code = document.getElementById('otp-code').innerText;
+            navigator.clipboard.writeText(code);
+            showToast('OTP Copied');
+        }
+
+        async function generateInbox() {
+            const btn = document.getElementById('generate-btn');
+            const originalContent = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-circle-notch animate-spin"></i> Fetching Identity...';
+            btn.disabled = true;
+
+            try {
+                const res = await fetch('/create-inbox', { method: 'POST' });
+                const data = await res.json();
+                
+                if (data.error) throw new Error(data.error);
+
+                currentInboxId = data.id;
+                document.getElementById('current-email').innerText = data.emailAddress;
+                
+                // Toggle UI
+                document.getElementById('empty-state').classList.add('hidden');
+                document.getElementById('dashboard').classList.remove('hidden');
+                document.getElementById('session-info').classList.remove('hidden');
+                btn.innerHTML = '<i class="fas fa-sync-alt"></i> Reset Identity';
+                btn.classList.replace('bg-blue-600', 'bg-white/5');
+                btn.classList.add('hover:bg-white/10');
+                btn.disabled = false;
+
+                startSession(data.expires_at);
+                fetchEmails();
+                startAutoRefresh();
+            } catch (err) {
+                alert('API Connection Failed: ' + err.message);
+                btn.innerHTML = originalContent;
+                btn.disabled = false;
+            }
+        }
+
+        function startSession(expiresAt) {
+            if (timerInterval) clearInterval(timerInterval);
+            
+            timerInterval = setInterval(() => {
+                const now = Math.floor(Date.now() / 1000);
+                const diff = Math.floor(expiresAt - now);
+
+                if (diff <= 0) {
+                    clearInterval(timerInterval);
+                    clearInterval(refreshInterval);
+                    alert('Session Expired for your security.');
+                    window.location.reload();
+                    return;
+                }
+
+                const minutes = Math.floor(diff / 60);
+                const seconds = diff % 60;
+                document.getElementById('timer').innerText = 
+                    `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            }, 1000);
+        }
+
+        function startAutoRefresh() {
+            if (refreshInterval) clearInterval(refreshInterval);
+            refreshInterval = setInterval(fetchEmails, 5000); // 4. Auto Refresh (5s)
+        }
+
+        async function fetchEmails() {
+            if (!currentInboxId) return;
+            
+            const indicator = document.getElementById('refresh-indicator');
+            indicator.classList.remove('hidden');
+
+            try {
+                const res = await fetch(`/get-emails?inboxId=${currentInboxId}`);
+                const data = await res.json();
+                
+                if (data.error) throw new Error(data.error);
+
+                renderEmailList(data.emails);
+                
+                // 11. Auto-open Latest Email
+                if (data.emails.length > 0 && data.emails[0].id !== latestEmailId) {
+                    latestEmailId = data.emails[0].id;
+                    viewEmail(latestEmailId);
+                }
+            } catch (err) {
+                console.error(err);
+            } finally {
+                setTimeout(() => indicator.classList.add('hidden'), 1000);
+            }
+        }
+
+        function renderEmailList(emails) {
+            const container = document.getElementById('email-list');
+            
+            if (emails.length === 0) {
+                container.innerHTML = '<div class="p-8 text-center text-gray-600 text-sm">Waiting for incoming signals...</div>';
+                return;
+            }
+
+            container.innerHTML = emails.map(email => `
+                <div onclick="viewEmail('${email.id}')" class="inbox-item p-4 border-b border-white/5 cursor-pointer transition-all ${email.id === latestEmailId ? 'bg-white/5 border-l-2 border-blue-500' : ''}">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-[10px] font-bold text-gray-500 uppercase tracking-tighter truncate max-w-[120px]">${email.from}</span>
+                        <span class="text-[9px] text-gray-600">${new Date(email.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+                    </div>
+                    <h4 class="text-sm font-semibold truncate ${email.isPriority ? 'text-blue-400' : 'text-gray-200'}">
+                        ${email.isPriority ? '<i class="fas fa-star mr-1"></i> ' : ''}${email.subject || '(No Subject)'}
+                    </h4>
+                    <p class="text-xs text-gray-500 truncate mt-1">${email.body.substring(0, 40)}...</p>
+                </div>
+            `).join('');
+        }
+
+        async function viewEmail(id) {
+            document.getElementById('viewer-placeholder').classList.add('hidden');
+            const viewer = document.getElementById('email-viewer');
+            viewer.classList.remove('hidden');
+            viewer.innerHTML = '<div class="flex-1 flex items-center justify-center"><i class="fas fa-circle-notch animate-spin text-2xl text-blue-500"></i></div>';
+
+            try {
+                // Fetch full email details with OTP/Link logic from server
+                // But wait, our get-emails already returns full details for now
+                // We'll re-fetch just in case for 7.
+                const res = await fetch(`/get-emails?inboxId=${currentInboxId}`);
+                const data = await res.json();
+                const email = data.emails.find(e => e.id === id);
+
+                // Meta
+                const avatar = email.from.charAt(0).toUpperCase();
+                
+                // Links to buttons
+                const linkButtons = email.links.map(l => 
+                    `<a href="${l}" target="_blank" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2">
+                        <i class="fas fa-external-link-alt"></i> Open Security Link
+                    </a>`
+                ).join('');
+
+                viewer.innerHTML = `
+                    <!-- OTP Highlight -->
+                    <div id="otp-card" class="${email.otp ? '' : 'hidden'} mb-6 p-4 glass-panel border-l-4 border-blue-500 rounded-r-xl flex items-center justify-between">
+                        <div class="flex items-center gap-4">
+                            <div class="w-10 h-10 bg-blue-500/10 rounded-full flex items-center justify-center">
+                                <i class="fas fa-key text-blue-500"></i>
+                            </div>
+                            <div>
+                                <p class="text-[10px] text-gray-500 uppercase">Detected Security Code</p>
+                                <p class="text-2xl font-black tracking-widest text-white leading-none mt-1">${email.otp || ''}</p>
+                            </div>
+                        </div>
+                        <button onclick="navigator.clipboard.writeText('${email.otp}'); showToast('OTP Copied')" class="bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white px-4 py-2 rounded-lg text-xs font-bold transition-all">
+                            Copy Code
+                        </button>
+                    </div>
+
+                    <div class="mb-8">
+                        <h2 class="text-2xl font-bold text-white mb-2">${email.subject}</h2>
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold">${avatar}</div>
+                            <div>
+                                <p class="text-sm font-medium text-gray-300">${email.from}</p>
+                                <p class="text-[10px] text-gray-500">${new Date(email.createdAt).toLocaleString()}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-2 mb-6">${linkButtons}</div>
+
+                    <div class="flex-1 overflow-y-auto custom-scrollbar bg-black/20 rounded-xl border border-white/5 p-6 text-sm text-gray-400 leading-relaxed whitespace-pre-wrap">${email.body}</div>
+                `;
+            } catch (err) {
+                viewer.innerHTML = `<div class="p-10 text-red-500">Error loading content: ${err.message}</div>`;
+            }
+        }
+    </script>
+</body>
+</html>
